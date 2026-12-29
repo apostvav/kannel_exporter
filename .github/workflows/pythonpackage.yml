@@ -26,6 +26,7 @@ jobs:
         pip install -r requirements.txt
 
     - name: Lint with pylint
+      if: matrix.python-version == '3.14'
       run: |
         pip install pylint
         pylint *.py
