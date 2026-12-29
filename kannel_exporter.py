@@ -11,6 +11,7 @@ import os
 import re
 import sys
 from collections import namedtuple
+from pathlib import Path
 from time import time
 from typing import Any
 from urllib.error import URLError
@@ -34,33 +35,20 @@ logger = logging.getLogger('kannel_exporter')  # pylint: disable=invalid-name
 
 
 def uptime_to_secs(uptime: str) -> int:
-    days, hours, mins, secs = re.findall(r'\d+', uptime)
-    days = int(days) * 86400
-    hours = int(hours) * 3600
-    mins = int(mins) * 60
-    secs = int(secs)
-    return days + hours + mins + secs
+    days, hours, mins, secs = map(int, re.findall(r'\d+', uptime))
+    return days * 86400 + hours * 3600 + mins * 60 + secs
 
 
 def bearerbox_version(version: str) -> str:
-    try:
-        version = version.split('\n')[0]
-        version_position = version.find('version ')
-        # 'version ' is 8 chars long
-        if version_position != -1:
-            version = version[version_position + 8:].strip('`').rstrip('\'.')
-        else:
-            logger.warning('Bearerbox version could not be found. '
-                            'Version value set to empty string.')
-            version = ""
-    except IndexError:
-        logger.error('Failed to parse gateway version. '
-                      'Version value set to empty string.')
-        version = ""
-    return version
+    first_line = version.splitlines()[0] if version else ""
+    _, found, rest = first_line.partition("version ")
+    if found:
+        return rest.strip("`").rstrip("'.")
+    logger.warning("Bearerbox version could not be found. Version value set to empty string.")
+    return ""
 
 
-def _xmlpostproc(path, key, value):  # pylint: disable=unused-argument
+def _xmlpostproc(_path: Any, key: str, value: Any) -> tuple[str, Any]:
     if value is None:
         value = ""
     return key, value
@@ -425,14 +413,11 @@ class KannelCollector(Collector):
 
 def read_password_file(path: str) -> str:
     try:
-        with open(path) as pass_file:
-            password = pass_file.read().strip()
+        return Path(path).read_text(encoding="utf-8").strip()
     except OSError as err:
         sys.exit(f"Failed to open file {path}.\n{err}")
     except UnicodeError as err:
         sys.exit(f"Failed to read file {path}.\n{err}")
-
-    return password
 
 
 def cli() -> argparse.ArgumentParser:
