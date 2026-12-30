@@ -9,10 +9,12 @@ import argparse
 import logging
 import os
 import re
+import signal
 import sys
 from collections import namedtuple
 from pathlib import Path
 from time import time
+from types import FrameType
 from typing import Any
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -501,6 +503,10 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _handle_sigterm(_signum: int, _frame: FrameType | None) -> None:
+    raise SystemExit(0)
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
@@ -535,9 +541,14 @@ def main() -> None:
 
     REGISTRY.register(KannelCollector(args.target, status_password, opts))
 
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+
     app = make_wsgi_app()
-    httpd = make_server('', args.port, app)
-    httpd.serve_forever()
+    with make_server('', args.port, app) as httpd:
+        try:
+            httpd.serve_forever()
+        except (KeyboardInterrupt, SystemExit):
+            logger.info("Shutting down kannel_exporter.")
 
 
 if __name__ == '__main__':
