@@ -420,79 +420,118 @@ def read_password_file(path: str) -> str:
         sys.exit(f"Failed to read file {path}.\n{err}")
 
 
-def cli() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Kannel exporter for Prometheus")
-    parser.add_argument('--target', dest='target',
-                        help='Target kannel server, PROTO:HOST:PORT. ' +
-                        '(default http://127.0.0.1:13000)',
-                        default=os.environ.get('KANNEL_HOST', 'http://127.0.0.1:13000'))
-    parser.add_argument('--port', dest='port', type=int,
-                        help='Exporter port. (default 9390)',
-                        default=int(os.environ.get('KANNEL_EXPORTER_PORT', '9390')))
-    parser.add_argument('--timeout', dest='timeout', type=int,
-                        help='Timeout for trying to get stats. (default 15)',
-                        default=int(os.environ.get('KANNEL_EXPORTER_TIMEOUT', '15')))
-    parser.add_argument('--disable-smsc-metrics', dest='disable_smsc', action='store_true',
-                        help='Disable SMSC connections metrics')
-    parser.add_argument('--collect-wdp-metrics', dest='collect_wdp', action='store_true',
-                        help='Collect WDP metrics.')
-    parser.add_argument('--collect-box-uptime', dest='collect_box_uptime',
-                        action='store_true', help='Collect boxes uptime metrics')
-    parser.add_argument('--collect-smsc-uptime', dest='collect_smsc_uptime',
-                        action='store_true', help='Collect smsc uptime metrics')
-    parser.add_argument('--box-connection-types', dest='box_connections',
-                        nargs='+', default=['wapbox', 'smsbox'],
-                        help='List of box connection types. (default wapbox, smsbox)')
-    parser.add_argument('--disable-exporter-metrics', dest='disable_exporter_metrics',
-                        action='store_true', help='Disable exporter metrics')
-    parser.add_argument('--log-level', dest='log_level', default='WARNING',
-                        choices=['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'],
-                        help='Define the logging level')
-    parser.add_argument('-v', '--version', dest='version', action='store_true',
-                        help='Display version information and exit')
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Kannel exporter for Prometheus",
+    )
+    parser.add_argument(
+        '--target',
+        default=os.environ.get('KANNEL_HOST', 'http://127.0.0.1:13000'),
+        help='Target kannel server, PROTO:HOST:PORT. (default: %(default)s)',
+    )
+    parser.add_argument(
+        '--port',
+        type=int,
+        default=os.environ.get('KANNEL_EXPORTER_PORT', '9390'),
+        help='Exporter port. (default: %(default)s)',
+    )
+    parser.add_argument(
+        '--timeout',
+        type=int,
+        default=os.environ.get('KANNEL_EXPORTER_TIMEOUT', '15'),
+        help='Timeout for trying to get stats. (default: %(default)s)',
+    )
+    parser.add_argument(
+        '--disable-smsc-metrics',
+        dest='disable_smsc',
+        action='store_true',
+        help='Disable SMSC connections metrics.',
+    )
+    parser.add_argument(
+        '--collect-wdp-metrics',
+        dest='collect_wdp',
+        action='store_true',
+        help='Collect WDP metrics.',
+    )
+    parser.add_argument(
+        '--collect-box-uptime',
+        action='store_true',
+        help='Collect boxes uptime metrics.',
+    )
+    parser.add_argument(
+        '--collect-smsc-uptime',
+        action='store_true',
+        help='Collect smsc uptime metrics.',
+    )
+    parser.add_argument(
+        '--box-connection-types',
+        dest='box_connections',
+        nargs='+',
+        default=['wapbox', 'smsbox'],
+        help='List of box connection types. (default: %(default)s)',
+    )
+    parser.add_argument(
+        '--disable-exporter-metrics',
+        action='store_true',
+        help='Disable exporter metrics.',
+    )
+    parser.add_argument(
+        '--log-level',
+        default='WARNING',
+        choices=['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'],
+        help='Define the logging level. (default: %(default)s)',
+    )
+    parser.add_argument(
+        '-v', '--version',
+        action='version',
+        version=f'Version is {__version__}',
+        help='Display version information and exit.',
+    )
 
     pass_group = parser.add_mutually_exclusive_group()
-    pass_group.add_argument('--password', dest='password',
-                            help='Password of the kannel status page. Mandatory argument',
-                            default=os.environ.get('KANNEL_STATUS_PASSWORD'))
-    pass_group.add_argument('--password-file', dest='password_file',
-                            help='File contains the kannel status password')
+    pass_group.add_argument(
+        '--password',
+        default=os.environ.get('KANNEL_STATUS_PASSWORD'),
+        help='Password of the kannel status page. Mandatory argument',
+    )
+    pass_group.add_argument(
+        '--password-file',
+        help='File contains the kannel status password',
+    )
     return parser
 
 
-def main():
-    # command line arguments
-    parser = cli()
+def main() -> None:
+    parser = build_parser()
     args = parser.parse_args()
 
-    # display version and exit
-    if args.version is True:
-        print(f"Version is {__version__}")
-        sys.exit()
-
-    # logger configuration
-    logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s: %(message)s",
-                        datefmt="%Y-%m-%d %H:%M:%S")
+    logging.basicConfig(
+        format="%(asctime)s %(name)s %(levelname)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S"
+    )
     logger.setLevel(args.log_level)
 
-    # check if password has been set
-    status_password = None
     if args.password is None and args.password_file is None:
         parser.error('Option --password or --password-file must be set.')
-    elif args.password_file:
-        status_password = read_password_file(args.password_file)
-    else:
-        status_password = args.password
 
-    # collector options
-    opts = CollectorOpts(args.timeout, args.disable_smsc, args.collect_wdp,
-                         args.collect_box_uptime, args.collect_smsc_uptime,
-                         args.box_connections)
+    status_password = (
+        read_password_file(args.password_file)
+        if args.password_file
+        else args.password
+    )
 
-    if args.disable_exporter_metrics:  # stop exposing exporter process metrics
-        REGISTRY.unregister(GC_COLLECTOR)
-        REGISTRY.unregister(PROCESS_COLLECTOR)
-        REGISTRY.unregister(PLATFORM_COLLECTOR)
+    opts = CollectorOpts(
+        timeout=args.timeout,
+        disable_smsc=args.disable_smsc,
+        collect_wdp=args.collect_wdp,
+        collect_box_uptime=args.collect_box_uptime,
+        collect_smsc_uptime=args.collect_smsc_uptime,
+        box_connections=args.box_connections
+    )
+
+    if args.disable_exporter_metrics:
+        for collector in (GC_COLLECTOR, PROCESS_COLLECTOR, PLATFORM_COLLECTOR):
+            REGISTRY.unregister(collector)
 
     REGISTRY.register(KannelCollector(args.target, status_password, opts))
 
